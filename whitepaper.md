@@ -1,0 +1,198 @@
+---
+title: "Staying Safe When Installing from the Public PyPI Index"
+---
+
+*A short practical paper on the consumer side of Python supply-chain
+security — December 2026.*
+
+## Why this matters
+
+`pip install` is not a download. For a package distributed as a wheel, it's
+close to one — a wheel is just files, unpacked into place. But the moment
+pip has to build something from a source distribution (an `sdist`), or
+invoke a [PEP 517](https://peps.python.org/pep-0517/) build backend, it is
+running arbitrary Python on your machine, with your user's privileges,
+before you have ever `import`ed a single line of the package you asked for.
+
+It is easy to not notice this distinction, because most of the time it
+doesn't matter — the ecosystem is overwhelmingly benign, and most popular
+packages ship wheels. But "most of the time" is exactly the gap an
+attacker needs. Anyone who has spent time around software-cracking
+communities knows how thin the line is between a workstation and a
+motivated, technically capable adversary. `pip install <name>` from a
+typed-in or copy-pasted package name deserves the same scrutiny as running
+a downloaded binary — because, in the cases that matter, that's what it is.
+
+This paper covers the real mechanisms of attack against *installing from*
+the public PyPI index, and the concrete, currently available mitigations
+for each — not hypothetical defenses, but what actually exists and works
+today.
+
+## The threat model
+
+### Typosquatting
+
+The oldest trick: publish a package with a name one keystroke away from a
+popular one (`reqeusts`, `python-dateutil` vs. `dateutil`) and wait for
+someone to mistype. Mitigated almost entirely by *not typing package names
+from memory* — copy them from the project's actual documentation, or from
+a lockfile you already vetted once.
+
+### Slopsquatting
+
+A 2026-fresh variant of the same idea, created by AI coding assistants.
+Large language models occasionally hallucinate plausible-sounding package
+names that do not exist. Attackers have started pre-registering those
+hallucinated names on public indexes, betting that someone will copy an
+AI-suggested `pip install` command without checking that the package is
+real. This is directly relevant to anyone pair-programming with an AI
+assistant day to day: **never trust a package name an AI suggests —
+including this one's author — without independently confirming the
+package exists, has a real history, and has a reasonable number of other
+users.**
+
+### Account takeover / compromised maintainer
+
+Here the package name is correct and the package has a real history — but
+a release was poisoned after the fact, via a stolen maintainer credential,
+a compromised CI pipeline, or a hijacked build environment. This is the
+hardest category to defend against as a consumer, because nothing about
+the package's *name* or *reputation* looks wrong; only the specific release
+is bad. The honest limitation: if the maintainer's own build machine is
+compromised, no signing scheme that lives on that same machine protects
+you either — this is a reminder that signing bounds a different risk
+("was this file tampered with downstream of signing") than "is the signer
+trustworthy and uncompromised."
+
+### Dependency confusion
+
+If an organization publishes internal/private packages under a given name
+on a private index, and that same name is also published publicly on PyPI
+with a higher version number, a misconfigured resolver can be tricked into
+preferring the public (attacker-controlled) package. This is the mirror
+image of a risk already documented from the *publisher* side in the
+`mypackageindex` project's `publish-checklist.md`. As a consumer, the
+relevant practice is the same one documented there: **pin exact versions**,
+and be deliberate about which index serves which package name.
+
+### Build-time code execution
+
+Revisit the distinction from the introduction: a wheel is inert at install
+time. An `sdist` is not — building one runs `setup.py` or a PEP 517 build
+backend's code directly. A malicious package doesn't need you to use it;
+`pip install` alone can be enough if it has to build from source.
+
+## Defense in depth: what actually mitigates each
+
+No single one of the following is sufficient alone. Each closes a gap the
+others cannot.
+
+### Hash-pinned lockfiles
+
+[PEP 751](https://peps.python.org/pep-0751/) standardized a lock file
+format, `pylock.toml`, which is now **Final**. Unlike a loose
+`requirements.txt`, it requires a cryptographic hash for every package.
+pip added experimental lockfile generation in 25.1 (April 2025) and
+experimental installation *from* a lockfile in 26.1 (April 2026):
+
+```
+pip lock                                    # generate pylock.toml
+pip install -r pylock.toml                  # install from it
+```
+
+Or, with the older but still-supported hash-checking mode directly:
+
+```
+pip install --require-hashes -r requirements.txt
+```
+
+Either way, pip refuses to install anything whose hash doesn't match what
+was locked — this closes the "the artifact was swapped after I last
+checked it" gap completely. It does **not** help if the package was
+already malicious the day you first locked it.
+
+### Prefer binary installs
+
+```
+pip install --only-binary=:all: <package>
+```
+
+Forces wheel-only installs, refusing to fall back to building from source.
+This sidesteps most build-time code execution outright, and fails loudly
+for anything that's sdist-only — which is itself a useful signal about a
+package worth a closer look.
+
+### Known-vulnerability auditing
+
+```
+pip-audit
+```
+
+or `uv audit`. Important limitation, stated plainly in `pip-audit`'s own
+documentation: this checks for *known, disclosed* vulnerabilities (CVEs),
+not malicious intent. A brand-new malicious package has no CVE yet. Don't
+mistake a clean `pip-audit` run for "safe."
+
+### Malicious-behavior scanning
+
+A distinct, newer tool category from CVE auditing: tools like **Socket**
+and **GuardDog** perform static and behavioral analysis of package code
+itself — looking for patterns like obfuscation, unexpected network calls,
+or suspicious install-time hooks — rather than checking against a database
+of already-known issues. This is the layer that has a chance of catching
+something genuinely new.
+
+### Cooldown policy
+
+A simple, cheap practice: don't immediately adopt a freshly published
+version. Most malicious releases that do get caught are caught within days
+of publication, by the community, automated scanners, or the index's own
+malware checks. Waiting even a short, deliberate window before upgrading
+to "the latest" meaningfully reduces exposure to zero-day malicious
+releases, at near-zero cost.
+
+### Sandboxed vetting workflow
+
+The highest-leverage practice for anyone who, like the author, is careful
+to keep sensitive material off of exposed surfaces: **never let the first
+install of an unfamiliar dependency land directly on a machine that holds
+anything sensitive.** Vet it first in a disposable container or VM —
+install it there, run `pip-audit` and a behavior scanner there, read what
+it actually pulled in — and only promote it (pinned, hashed, reviewed) to
+the real machine once it's passed that scrutiny. This is a workflow
+discipline, not a tool, and it's the one practice that still helps even
+against a brand-new, nobody's-seen-it-yet malicious package.
+
+## A practical checklist
+
+1. Never type or trust a package name from memory or an AI suggestion —
+   verify it exists, has real history, and has plausible usage.
+2. Vet any *new* dependency in a disposable sandbox before it touches a
+   machine with sensitive material.
+3. Lock with hashes (`pylock.toml` / `--require-hashes`); never resolve
+   unpinned in a context that matters.
+4. Prefer `--only-binary=:all:` where the package ecosystem allows it.
+5. Run `pip-audit` (or `uv audit`) routinely — and remember it is not
+   malware defense, only known-CVE defense.
+6. Add a malicious-behavior scan (Socket, GuardDog, or similar) for
+   anything going into a context you actually care about.
+7. Apply a cooldown before adopting freshly published versions of
+   anything you depend on.
+8. Pin exact versions everywhere, partly against drift, partly against
+   dependency confusion.
+
+None of this is exotic. All of it is available today, with tools already
+installed or a single `pip install` away. The gap, almost always, is habit
+— not tooling.
+
+## Sources
+
+- [PyPI's Sigstore-powered attestations are now generally available](https://blog.sigstore.dev/pypi-attestations-ga/) — Sigstore Blog
+- [The 2026 State of Package Registry Provenance: Who Is Signing What?](https://zenn.dev/sqer/articles/e4df3d397f5651?locale=en)
+- [Signing and Attestations Across Package Registries](https://nesbitt.io/2026/10/30/signing-and-attestations-across-package-registries.html)
+- [Defense in Depth: A Practical Guide to Python Supply Chain Security](https://bernat.tech/posts/securing-python-supply-chain/) — Bernát Gábor
+- [Python supply chain security tools in 2026: cooldowns, uv audit, pip-audit, GuardDog, Socket](https://dev.to/eyalsec/python-supply-chain-security-tools-in-2026-cooldowns-uv-audit-pip-audit-guarddog-socket-5cem) — DEV Community
+- [Slopsquatting](https://en.wikipedia.org/wiki/Slopsquatting) — Wikipedia
+- [What is PEP 751?](https://pydevtools.com/handbook/explanation/what-is-pep-751/)
+- [PEP 751 — pylock.toml](https://peps.python.org/pep-0751/)
+- [PEP 458 — Surviving a Compromise of PyPI](https://legacy.python.org/dev/peps/pep-0458/)
