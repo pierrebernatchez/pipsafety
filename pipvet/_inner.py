@@ -17,13 +17,27 @@ import sys
 BANNER = "=" * 70
 
 
-def run(cmd: list) -> subprocess.CompletedProcess:
+def run(cmd: list, merge_stderr: bool = True) -> subprocess.CompletedProcess:
+    # merge_stderr=True (the default) routes the child's stderr into the
+    # same pipe as its stdout, so there is only ever one stream for this
+    # command's output -- no possibility of stdout/stderr reordering once
+    # it crosses the subprocess -> docker exec -> terminal boundary, which
+    # is what caused pip's own "experimental command" warning to print
+    # after our verdict banner despite running first. The one place this
+    # must stay off is the GuardDog JSON scan below, whose stdout needs to
+    # stay pure JSON for json.loads() -- merging would corrupt it with
+    # GuardDog's own stderr diagnostics.
     print(f"$ {' '.join(cmd)}", flush=True)
-    result = subprocess.run(cmd, capture_output=True, text=True)
-    if result.stdout:
-        print(result.stdout, flush=True)
-    if result.stderr:
-        print(result.stderr, file=sys.stderr, flush=True)
+    if merge_stderr:
+        result = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        if result.stdout:
+            print(result.stdout, flush=True)
+    else:
+        result = subprocess.run(cmd, capture_output=True, text=True)
+        if result.stdout:
+            print(result.stdout, flush=True)
+        if result.stderr:
+            print(result.stderr, file=sys.stderr, flush=True)
     return result
 
 
@@ -89,7 +103,8 @@ def main() -> None:
 
     run([sys.executable, "-m", "pip", "install", "guarddog"])
     scan = run(
-        ["guarddog", "pypi", "scan", name, "--version", version, "--output-format=json"]
+        ["guarddog", "pypi", "scan", name, "--version", version, "--output-format=json"],
+        merge_stderr=False,  # stdout must stay pure JSON for json.loads() below
     )
 
     if scan.returncode != 0:
