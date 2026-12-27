@@ -163,6 +163,18 @@ the real machine once it's passed that scrutiny. This is a workflow
 discipline, not a tool, and it's the one practice that still helps even
 against a brand-new, nobody's-seen-it-yet malicious package.
 
+**A plain Python virtual environment (`venv`) is not a sandbox and does not
+belong in this step.** A `venv` isolates installed *packages* from your
+global site-packages — nothing more. Code that runs during a build or an
+import still executes as your own user, with full access to your
+filesystem (SSH keys, browser cookies, dotfiles) and the network
+(exfiltration is one HTTP request away). None of that is restricted by a
+`venv`. The actual isolation boundary is a disposable **container** (shares
+the host kernel, but gives a separate filesystem/process/network
+namespace — the practical default) or a **VM** (a real hypervisor
+boundary, worth it for anything higher-stakes than routine vetting). Use
+one of those two for this step, every time — not a venv alone.
+
 ## A practical checklist
 
 1. Never type or trust a package name from memory or an AI suggestion —
@@ -206,15 +218,26 @@ Also worth a glance: the project page itself,
 `https://pypi.org/project/requests/`, for maintainer activity and download
 counts — a brand-new or single-release project is a signal to slow down.
 
-**2. Do the first install in a disposable sandbox, not your real machine.**
+**2. Do the first install in a disposable container, not your real
+machine.**
 
 ```
-python3 -m venv /tmp/vet-requests
-source /tmp/vet-requests/bin/activate
+docker run --rm -it python:3.12-slim bash
 ```
 
-(A throwaway container — `docker run --rm -it python:3.12-slim bash` — works
-just as well if you want stronger isolation than a venv provides.)
+This is the step that actually matters, and it's worth being precise about
+why: a `venv` does **not** belong here. A `venv` only separates installed
+packages from your global site-packages — code that runs during a build or
+an import still executes as your own user, with full filesystem and
+network access either way. The container is what actually provides a
+separate filesystem, process, and network namespace; `--rm` means it (and
+anything it touched) disappears the moment you exit. Once inside the
+container, creating a `venv` is still fine, normal practice — it's just not
+a substitute for the container itself:
+
+```
+python3 -m venv /tmp/vet-requests && source /tmp/vet-requests/bin/activate
+```
 
 **3. Install pinned, and binary-only.**
 
