@@ -5,9 +5,9 @@ public PyPI index — the consumer side of Python supply-chain security
 (typosquatting, slopsquatting, compromised maintainers, build-time code
 execution, and what actually mitigates each, as of December 2026).
 
-This is a companion piece to, but independent of, the package-signing work
-in `mypackageindex` — that project is about safely *publishing* a private
-index; this one is about safely *installing* from the public one.
+This is deliberately scoped to the consumer side only — safely
+*installing* from the public index. Safely *publishing* your own private
+index is a related but separate concern, not covered here.
 
 ## Building the PDF
 

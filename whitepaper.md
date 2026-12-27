@@ -69,11 +69,15 @@ trustworthy and uncompromised."
 If an organization publishes internal/private packages under a given name
 on a private index, and that same name is also published publicly on PyPI
 with a higher version number, a misconfigured resolver can be tricked into
-preferring the public (attacker-controlled) package. This is the mirror
-image of a risk already documented from the *publisher* side in the
-`mypackageindex` project's `publish-checklist.md`. As a consumer, the
-relevant practice is the same one documented there: **pin exact versions**,
-and be deliberate about which index serves which package name.
+preferring the public (attacker-controlled) package — the classic
+"dependency confusion" attack. This happens because `pip install
+--extra-index-url <private> <name>` checks both indexes and normally
+prefers whichever serves the **highest matching version**, with no
+awareness that the public one might be impersonating a private package it
+was never meant to resolve to. As a consumer, the mitigation is the same
+as everywhere else in this paper: **pin exact versions**, and be
+deliberate about which index is actually expected to serve a given
+package name.
 
 ### Build-time code execution
 
