@@ -222,8 +222,18 @@ counts — a brand-new or single-release project is a signal to slow down.
 machine.**
 
 ```
-docker run --rm -it python:3.12-slim bash
+sudo docker run --rm -it python:3.12-slim bash
 ```
+
+(`sudo` is required on a typical Docker install, because `dockerd` runs as
+root and its socket is owned by `root:docker`. Resist the common workaround
+of adding your user to the `docker` group to avoid typing `sudo` — that
+group is effectively root-equivalent, since anyone in it can mount the
+host's filesystem into a container and get full root with no further
+prompt, which defeats the point of a vetting step like this one. If you
+want to drop the `sudo` *without* that tradeoff, use a rootless runtime
+instead — Docker's own rootless mode, or Podman, which has no privileged
+daemon at all.)
 
 This is the step that actually matters, and it's worth being precise about
 why: a `venv` does **not** belong here. A `venv` only separates installed
