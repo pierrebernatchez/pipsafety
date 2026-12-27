@@ -24,12 +24,31 @@ def _docker_cmd(rootless: bool) -> list:
     return ["docker"] if rootless else ["sudo", "docker"]
 
 
-def _host_gate(pin: str, cooldown_days: int, skip_cooldown: bool) -> None:
-    if "==" not in pin:
-        sys.exit(f"Refusing: '{pin}' is not an exact pin (need name==version).")
-    name, version = pin.split("==", 1)
-    host_checks.verify_package_exists(name)
+def _host_gate(pin: str, cooldown_days: int, skip_cooldown: bool) -> str:
+    """Verifies the package/version to vet and returns the fully-resolved
+    name==version pin -- `pin` may already be exact, or just a bare name,
+    in which case it resolves to the latest version pip finds.
+    """
+    if "==" in pin:
+        name, version = pin.split("==", 1)
+    else:
+        name, version = pin, None
+
+    latest = host_checks.verify_package_exists(name)
+
+    if version is None:
+        version = latest
+        print(f"No version given -- resolved '{name}' to the latest: {name}=={version}")
+        print(
+            "(the latest release is also the one most likely to still be "
+            "inside the cooldown window below -- that's expected, not a bug; "
+            "pin an older version explicitly, or pass --skip-cooldown, if you "
+            "want to proceed anyway)"
+        )
+
+    resolved_pin = f"{name}=={version}"
     host_checks.check_cooldown(name, version, cooldown_days, skip_cooldown)
+    return resolved_pin
 
 
 def _inner_args(pin: str, allow_sdist: bool) -> list:
@@ -40,9 +59,9 @@ def _inner_args(pin: str, allow_sdist: bool) -> list:
 
 
 def cmd_vet(args: argparse.Namespace) -> None:
-    _host_gate(args.pin, args.cooldown_days, args.skip_cooldown)
+    resolved_pin = _host_gate(args.pin, args.cooldown_days, args.skip_cooldown)
     rc = docker_runner.run_in_ephemeral_sandbox(
-        _docker_cmd(args.rootless), _inner_args(args.pin, args.allow_sdist)
+        _docker_cmd(args.rootless), _inner_args(resolved_pin, args.allow_sdist)
     )
     sys.exit(rc)
 
@@ -52,9 +71,9 @@ def cmd_setup(args: argparse.Namespace) -> None:
 
 
 def cmd_check(args: argparse.Namespace) -> None:
-    _host_gate(args.pin, args.cooldown_days, args.skip_cooldown)
+    resolved_pin = _host_gate(args.pin, args.cooldown_days, args.skip_cooldown)
     rc = docker_runner.run_in_persistent_sandbox(
-        _docker_cmd(args.rootless), _inner_args(args.pin, args.allow_sdist)
+        _docker_cmd(args.rootless), _inner_args(resolved_pin, args.allow_sdist)
     )
     sys.exit(rc)
 
@@ -79,7 +98,12 @@ def _build_parser() -> argparse.ArgumentParser:
     )
 
     vet_parent = argparse.ArgumentParser(add_help=False, parents=[rootless_parent])
-    vet_parent.add_argument("pin", help="exact pin to vet, e.g. requests==2.32.3")
+    vet_parent.add_argument(
+        "pin",
+        help="package to vet: an exact pin (requests==2.32.3), or a bare name "
+        "(requests) to auto-resolve the latest version -- which the cooldown "
+        "check below will often then refuse, as intended",
+    )
     vet_parent.add_argument(
         "--allow-sdist",
         action="store_true",

@@ -5,13 +5,18 @@ own code, so they don't need isolation.
 """
 
 import json
+import re
 import subprocess
 import sys
 import urllib.request
 from datetime import datetime, timedelta, timezone
 
 
-def verify_package_exists(name: str) -> None:
+def verify_package_exists(name: str) -> str:
+    """Confirms `name` exists on the index and returns the latest version
+    pip resolves for it -- callers decide whether to actually use "latest"
+    or just wanted the existence check.
+    """
     result = subprocess.run(
         ["pip", "index", "versions", name], capture_output=True, text=True
     )
@@ -23,6 +28,11 @@ def verify_package_exists(name: str) -> None:
             "double-check the name before trying again."
         )
     print(result.stdout.strip(), flush=True)
+
+    match = re.match(rf"^{re.escape(name)} \(([^)]+)\)", result.stdout.strip())
+    if not match:
+        sys.exit(f"Could not parse the latest version of '{name}' from pip's output.")
+    return match.group(1)
 
 
 def check_cooldown(name: str, version: str, cooldown_days: int, skip: bool) -> None:

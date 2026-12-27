@@ -36,6 +36,18 @@ everything passes:
 pipvet vet requests==2.32.3
 ```
 
+A bare name also works and resolves to the latest version pip finds:
+
+```
+pipvet vet requests
+```
+
+Worth knowing: the latest release is also the one most likely to still be
+inside the cooldown window, so `pipvet vet <name>` with no version will
+often get refused for exactly that reason — not a bug. Pin an older,
+already-cooled version explicitly, or pass `--skip-cooldown`, if you want
+the bleeding-edge release anyway.
+
 **Multi-vet mode** — vet several packages without paying the
 container-startup cost each time:
 
