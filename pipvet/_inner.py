@@ -61,24 +61,41 @@ def main() -> None:
         ["guarddog", "pypi", "scan", name, "--version", version, "--output-format=json"]
     )
 
-    issues_count = None
+    if scan.returncode != 0:
+        sys.exit("REFUSED: GuardDog exited non-zero (see output above).")
+
+    # The top-level "issues" count includes benign capability detections
+    # (e.g. "this code can read files") alongside actual flagged risks --
+    # it is NOT itself a verdict. The "risks" list and "risk_score.label"
+    # are: confirmed against a real scan of requests==2.34.2, which reported
+    # issues=3 (three harmless capability hits) but risks=[] and
+    # risk_score.label="no_risks_detected". Gate on risks/risk_score, not
+    # the raw issues count.
+    risks = None
+    risk_label = None
     try:
         parsed = json.loads(scan.stdout)
         if isinstance(parsed, dict):
-            issues_count = parsed.get("issues")
-    except (json.JSONDecodeError, TypeError):
+            risks = parsed.get("risks")
+            risk_label = parsed.get("risk_score", {}).get("label")
+    except (json.JSONDecodeError, TypeError, AttributeError):
         pass
 
-    if scan.returncode != 0 or (issues_count is not None and issues_count > 0):
+    if risks:
         sys.exit(
-            "REFUSED: GuardDog flagged this package (see JSON output above). "
-            "This tool does not auto-approve past a scanner finding."
+            f"REFUSED: GuardDog flagged real risks (risk_score label: {risk_label}) "
+            "-- see JSON output above."
         )
-    if issues_count is None:
+    if risk_label is None:
         print(
-            "NOTE: could not confirm GuardDog's structured 'issues' count from its "
-            "output -- relying on its exit code only. Review the printed output above."
+            "NOTE: could not confirm GuardDog's structured risk_score/risks fields "
+            "from its output -- relying on its exit code only (0 here, meaning "
+            "GuardDog itself did not refuse). Review the printed output above "
+            "yourself; a non-empty 'issues' count alone is NOT grounds for "
+            "refusal, it includes benign capability detections."
         )
+    else:
+        print(f"GuardDog risk assessment: {risk_label} (risks: {risks}).")
 
     lock_path = f"/pipsafety-data/{name}-{version}.pylock.toml"
     lock = run([sys.executable, "-m", "pip", "lock", args.pin, "-o", lock_path])
