@@ -14,15 +14,35 @@ import json
 import subprocess
 import sys
 
+BANNER = "=" * 70
+
 
 def run(cmd: list) -> subprocess.CompletedProcess:
-    print(f"$ {' '.join(cmd)}")
+    print(f"$ {' '.join(cmd)}", flush=True)
     result = subprocess.run(cmd, capture_output=True, text=True)
     if result.stdout:
-        print(result.stdout)
+        print(result.stdout, flush=True)
     if result.stderr:
-        print(result.stderr, file=sys.stderr)
+        print(result.stderr, file=sys.stderr, flush=True)
     return result
+
+
+def verdict(passed: bool, pin: str, detail: str, lock_path: str = "") -> None:
+    # Deliberately all stdout, all flushed, no sys.exit(message) anywhere in
+    # this module: mixing a stderr-written exit message with stdout-written
+    # subprocess output caused exactly the confusing, out-of-order terminal
+    # interleaving this function exists to fix -- the verdict must be the
+    # single, unambiguous, unmissable last thing printed.
+    print(flush=True)
+    print(BANNER, flush=True)
+    if passed:
+        print(f"VERDICT: PASSED -- {pin}", flush=True)
+        print(f"Lockfile: {lock_path}", flush=True)
+    else:
+        print(f"VERDICT: REFUSED -- {pin}", flush=True)
+        print(detail, flush=True)
+    print(BANNER, flush=True)
+    sys.exit(0 if passed else 1)
 
 
 def main() -> None:
@@ -36,7 +56,7 @@ def main() -> None:
     args = parser.parse_args()
 
     if "==" not in args.pin:
-        sys.exit(f"Refusing: '{args.pin}' is not an exact pin (need name==version).")
+        verdict(False, args.pin, "Not an exact pin (need name==version).")
     name, version = args.pin.split("==", 1)
 
     run([sys.executable, "-m", "pip", "install", "--upgrade", "pip"])
@@ -47,14 +67,16 @@ def main() -> None:
     install_cmd.append(args.pin)
 
     if run(install_cmd).returncode != 0:
-        sys.exit(
-            f"REFUSED: could not install {args.pin} as a wheel. "
-            "Re-run with --allow-sdist if a source build is genuinely expected."
+        verdict(
+            False,
+            args.pin,
+            "Could not install as a wheel. Re-run with --allow-sdist if a "
+            "source build is genuinely expected.",
         )
 
     run([sys.executable, "-m", "pip", "install", "pip-audit"])
     if run(["pip-audit"]).returncode != 0:
-        sys.exit("REFUSED: pip-audit found known vulnerabilities (see output above).")
+        verdict(False, args.pin, "pip-audit found known vulnerabilities (see output above).")
 
     run([sys.executable, "-m", "pip", "install", "guarddog"])
     scan = run(
@@ -62,7 +84,7 @@ def main() -> None:
     )
 
     if scan.returncode != 0:
-        sys.exit("REFUSED: GuardDog exited non-zero (see output above).")
+        verdict(False, args.pin, "GuardDog exited non-zero (see output above).")
 
     # The top-level "issues" count includes benign capability detections
     # (e.g. "this code can read files") alongside actual flagged risks --
@@ -82,9 +104,11 @@ def main() -> None:
         pass
 
     if risks:
-        sys.exit(
-            f"REFUSED: GuardDog flagged real risks (risk_score label: {risk_label}) "
-            "-- see JSON output above."
+        verdict(
+            False,
+            args.pin,
+            f"GuardDog flagged real risks (risk_score label: {risk_label}) "
+            "-- see JSON output above.",
         )
     if risk_label is None:
         print(
@@ -92,20 +116,23 @@ def main() -> None:
             "from its output -- relying on its exit code only (0 here, meaning "
             "GuardDog itself did not refuse). Review the printed output above "
             "yourself; a non-empty 'issues' count alone is NOT grounds for "
-            "refusal, it includes benign capability detections."
+            "refusal, it includes benign capability detections.",
+            flush=True,
         )
     else:
-        print(f"GuardDog risk assessment: {risk_label} (risks: {risks}).")
+        print(f"GuardDog risk assessment: {risk_label} (risks: {risks}).", flush=True)
 
     lock_path = f"/pipsafety-data/{name}-{version}.pylock.toml"
     lock = run([sys.executable, "-m", "pip", "lock", args.pin, "-o", lock_path])
     if lock.returncode != 0:
-        sys.exit(
+        verdict(
+            False,
+            args.pin,
             "pip lock failed (see output above) -- requires pip >= 26.1; "
-            "check the sandbox image's pip version."
+            "check the sandbox image's pip version.",
         )
 
-    print(f"PASSED inside the sandbox. Lockfile written to {lock_path}.")
+    verdict(True, args.pin, "", lock_path)
 
 
 if __name__ == "__main__":
