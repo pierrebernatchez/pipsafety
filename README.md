@@ -29,8 +29,8 @@ flit install
 ```
 
 **One-shot mode** — vets a single package in a fresh, disposable sandbox,
-tears it down afterward, and writes `<name>pylock.toml` if (and only if)
-everything passes:
+tears it down afterward, and writes a lockfile if (and only if) everything
+passes:
 
 ```
 pipvet vet requests==2.32.3
@@ -58,11 +58,20 @@ pipvet check flask==3.1.0
 pipvet teardown
 ```
 
+Passing lockfiles accumulate in one central store —
+`$XDG_DATA_HOME/pipsafety`, or `~/.local/share/pipsafety` if that's unset —
+named `<name>-<version>.pylock.toml` (the version is part of the filename
+deliberately, so vetting a newer release never clobbers an older one some
+other project still pins to). That's a different place than a per-project
+`pyproject.toml`-adjacent lockfile — the point here is "I vetted this once,
+I trust it everywhere," not a project-scoped dependency snapshot.
+
 Either way, `pipvet` never installs the result for you — that final step
-stays deliberate and manual, same as the paper recommends:
+stays deliberate and manual. A passing run prints the exact path and
+command, e.g.:
 
 ```
-pip install -r requestspylock.toml
+pip install -r ~/.local/share/pipsafety/requests-2.32.3.pylock.toml
 ```
 
 What it checks, matching the paper's checklist exactly: the name is real

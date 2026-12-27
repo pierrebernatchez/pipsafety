@@ -80,7 +80,7 @@ def main() -> None:
             "output -- relying on its exit code only. Review the printed output above."
         )
 
-    lock_path = f"/work/{name}pylock.toml"
+    lock_path = f"/pipsafety-data/{name}-{version}.pylock.toml"
     lock = run([sys.executable, "-m", "pip", "lock", args.pin, "-o", lock_path])
     if lock.returncode != 0:
         sys.exit(
@@ -88,8 +88,7 @@ def main() -> None:
             "check the sandbox image's pip version."
         )
 
-    print(f"PASSED. Lockfile written to {lock_path} (visible on the host as ./{name}pylock.toml).")
-    print(f"Next, deliberately: pip install -r {name}pylock.toml")
+    print(f"PASSED inside the sandbox. Lockfile written to {lock_path}.")
 
 
 if __name__ == "__main__":

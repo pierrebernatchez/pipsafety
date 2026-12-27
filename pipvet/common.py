@@ -1,5 +1,6 @@
 """Shared constants for the pipvet sandboxed-vetting tool."""
 
+import os
 from pathlib import Path
 
 SANDBOX_NAME = "pipvet-sandbox"
@@ -10,3 +11,19 @@ DEFAULT_COOLDOWN_DAYS = 3
 # deliberately self-contained (stdlib only) since the pipvet package itself
 # is not installed inside the sandbox image -- only this one file is.
 INNER_SCRIPT = Path(__file__).parent / "_inner.py"
+
+# Where vetted lockfiles accumulate -- one central store rather than
+# scattered per-project directories, since the point of vetting is "trust
+# this package everywhere," not just in whatever directory you happened to
+# run pipvet from. XDG_DATA_HOME is data (generated/reusable), not config,
+# so this deliberately follows that variable, not XDG_CONFIG_HOME.
+XDG_DATA_HOME = Path(os.environ.get("XDG_DATA_HOME", str(Path.home() / ".local" / "share")))
+DATA_DIR = XDG_DATA_HOME / "pipsafety"
+
+
+def lockfile_path(name: str, version: str) -> Path:
+    # Version is part of the filename, not just the name: the whole point
+    # of a central store is that vetting a new version must not silently
+    # clobber an older version's lockfile that some other project still
+    # pins to.
+    return DATA_DIR / f"{name}-{version}.pylock.toml"

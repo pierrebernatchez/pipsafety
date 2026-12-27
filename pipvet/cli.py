@@ -3,20 +3,24 @@ pylock.toml, operationalizing whitepaper.md's checklist.
 
 Two modes:
   pipvet vet <name>==<version>        one-shot: spin up an ephemeral
-                                       sandbox, vet, tear it down, and
-                                       write <name>pylock.toml
+                                       sandbox, vet, tear it down
   pipvet setup / check / teardown     vet several packages against one
                                        long-lived sandbox without paying
                                        the container-startup cost each time
 
-Either way, nothing installs the result for you -- that's left as your own,
-deliberate final step: pip install -r <name>pylock.toml
+Either way, passing lockfiles accumulate in one central store --
+$XDG_DATA_HOME/pipsafety, or ~/.local/share/pipsafety if that's unset --
+named <name>-<version>.pylock.toml, so vetting a package once is reusable
+across every project, not just the directory you happened to run this in.
+
+Nothing installs the result for you -- that's left as your own, deliberate
+final step: pip install -r <path printed at the end of a passing run>
 """
 
 import argparse
 import sys
 
-from pipvet import docker_runner, host_checks
+from pipvet import common, docker_runner, host_checks
 from pipvet.common import DEFAULT_COOLDOWN_DAYS
 
 
@@ -58,12 +62,21 @@ def _inner_args(pin: str, allow_sdist: bool) -> list:
     return args
 
 
+def _report_and_exit(resolved_pin: str, rc: int) -> None:
+    if rc == 0:
+        name, version = resolved_pin.split("==", 1)
+        path = common.lockfile_path(name, version)
+        print(f"\nLockfile confirmed at {path}")
+        print(f"Next, deliberately: pip install -r {path}")
+    sys.exit(rc)
+
+
 def cmd_vet(args: argparse.Namespace) -> None:
     resolved_pin = _host_gate(args.pin, args.cooldown_days, args.skip_cooldown)
     rc = docker_runner.run_in_ephemeral_sandbox(
         _docker_cmd(args.rootless), _inner_args(resolved_pin, args.allow_sdist)
     )
-    sys.exit(rc)
+    _report_and_exit(resolved_pin, rc)
 
 
 def cmd_setup(args: argparse.Namespace) -> None:
@@ -75,7 +88,7 @@ def cmd_check(args: argparse.Namespace) -> None:
     rc = docker_runner.run_in_persistent_sandbox(
         _docker_cmd(args.rootless), _inner_args(resolved_pin, args.allow_sdist)
     )
-    sys.exit(rc)
+    _report_and_exit(resolved_pin, rc)
 
 
 def cmd_teardown(args: argparse.Namespace) -> None:

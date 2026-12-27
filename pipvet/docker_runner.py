@@ -6,13 +6,20 @@ several packages without paying the container-startup cost each time.
 
 import subprocess
 import sys
-from pathlib import Path
 
-from pipvet.common import IMAGE, INNER_SCRIPT, SANDBOX_NAME
+from pipvet.common import DATA_DIR, IMAGE, INNER_SCRIPT, SANDBOX_NAME
 
 
 def _run(docker_cmd: list, args: list, **kwargs) -> subprocess.CompletedProcess:
     return subprocess.run([*docker_cmd, *args], **kwargs)
+
+
+def _data_mount_args() -> list:
+    # Created on the host first, as the invoking user -- not left for
+    # Docker to auto-create as root on first bind-mount, which would leave
+    # the host directory owned by root afterward.
+    DATA_DIR.mkdir(parents=True, exist_ok=True)
+    return ["-v", f"{DATA_DIR}:/pipsafety-data"]
 
 
 def is_sandbox_running(docker_cmd: list, name: str = SANDBOX_NAME) -> bool:
@@ -34,14 +41,14 @@ def start_sandbox(docker_cmd: list, name: str = SANDBOX_NAME) -> None:
         docker_cmd,
         [
             "run", "-d", "--name", name,
-            "-v", f"{Path.cwd()}:/work", "-w", "/work",
+            *_data_mount_args(),
             "-v", f"{INNER_SCRIPT}:/pipvet_inner.py:ro",
             IMAGE, "sleep", "infinity",
         ],
     )
     if result.returncode != 0:
         sys.exit(f"Failed to start sandbox '{name}'.")
-    print(f"Sandbox '{name}' started; {Path.cwd()} is mounted at /work inside it.")
+    print(f"Sandbox '{name}' started; lockfiles will land in {DATA_DIR}.")
 
 
 def stop_sandbox(docker_cmd: list, name: str = SANDBOX_NAME) -> None:
@@ -68,7 +75,7 @@ def run_in_ephemeral_sandbox(docker_cmd: list, inner_args: list) -> int:
         docker_cmd,
         [
             "run", "--rm",
-            "-v", f"{Path.cwd()}:/work", "-w", "/work",
+            *_data_mount_args(),
             "-v", f"{INNER_SCRIPT}:/pipvet_inner.py:ro",
             IMAGE, "python3", "/pipvet_inner.py", *inner_args,
         ],
