@@ -66,7 +66,7 @@ def _report_and_exit(resolved_pin: str, rc: int) -> None:
     if rc == 0:
         name, version = resolved_pin.split("==", 1)
         path = common.lockfile_path(name, version)
-        print(f"\nLockfile confirmed at {path}")
+        print(f"\nReal path on your machine: {path}")
         print(f"Next, deliberately: pip install -r {path}")
     sys.exit(rc)
 

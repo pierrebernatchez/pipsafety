@@ -60,9 +60,14 @@ pipvet teardown
 
 Passing lockfiles accumulate in one central store —
 `$XDG_DATA_HOME/pipsafety`, or `~/.local/share/pipsafety` if that's unset —
-named `<name>-<version>.pylock.toml` (the version is part of the filename
+named `pylock.<name>-<version>.toml` (dots in the version are replaced with
+underscores, e.g. `pylock.requests-2_34_2.toml`). This follows PEP 751's
+required naming pattern for a named lock file,
+`^pylock\.([^.]+)\.toml$` — `pip lock` itself will warn
+`"... is not a valid lock file name"` if you don't match it, which is how
+this convention was arrived at. The version is part of the label
 deliberately, so vetting a newer release never clobbers an older one some
-other project still pins to). That's a different place than a per-project
+other project still pins to. That's a different place than a per-project
 `pyproject.toml`-adjacent lockfile — the point here is "I vetted this once,
 I trust it everywhere," not a project-scoped dependency snapshot.
 
@@ -71,7 +76,7 @@ stays deliberate and manual. A passing run prints the exact path and
 command, e.g.:
 
 ```
-pip install -r ~/.local/share/pipsafety/requests-2.34.2.pylock.toml
+pip install -r ~/.local/share/pipsafety/pylock.requests-2_34_2.toml
 ```
 
 What it checks, matching the paper's checklist exactly: the name is real

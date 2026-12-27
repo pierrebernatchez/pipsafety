@@ -37,7 +37,16 @@ def verdict(passed: bool, pin: str, detail: str, lock_path: str = "") -> None:
     print(BANNER, flush=True)
     if passed:
         print(f"VERDICT: PASSED -- {pin}", flush=True)
-        print(f"Lockfile: {lock_path}", flush=True)
+        print(
+            f"Lockfile (sandbox-internal path, not directly usable on your "
+            f"host): {lock_path}",
+            flush=True,
+        )
+        print(
+            "The real, usable path on your machine is printed next, "
+            "outside the sandbox.",
+            flush=True,
+        )
     else:
         print(f"VERDICT: REFUSED -- {pin}", flush=True)
         print(detail, flush=True)
@@ -122,7 +131,12 @@ def main() -> None:
     else:
         print(f"GuardDog risk assessment: {risk_label} (risks: {risks}).", flush=True)
 
-    lock_path = f"/pipsafety-data/{name}-{version}.pylock.toml"
+    # PEP 751 named lock files must match ^pylock\.([^.]+)\.toml$ -- "pylock."
+    # prefix, and the label between it and ".toml" may not itself contain a
+    # dot (duplicated from common.lockfile_label: this module is deliberately
+    # self-contained and can't import from the pipvet package).
+    label = f"{name}-{version}".replace(".", "_")
+    lock_path = f"/pipsafety-data/pylock.{label}.toml"
     lock = run([sys.executable, "-m", "pip", "lock", args.pin, "-o", lock_path])
     if lock.returncode != 0:
         verdict(
