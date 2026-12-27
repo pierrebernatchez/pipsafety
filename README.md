@@ -16,3 +16,55 @@ pandoc whitepaper.md -o whitepaper.pdf --pdf-engine=weasyprint
 ```
 
 `whitepaper.pdf` is generated, not committed (see `.gitignore`).
+
+## `pipvet` — the paper's checklist, as a tool
+
+`pipvet` automates the whole "vet, then lock" sequence from the worked
+example into one command, so the fast/rushed path is still the safe one.
+Install it (same convention as `mypackageindex`'s `staticpypitools`):
+
+```
+flit build
+flit install
+```
+
+**One-shot mode** — vets a single package in a fresh, disposable sandbox,
+tears it down afterward, and writes `<name>pylock.toml` if (and only if)
+everything passes:
+
+```
+pipvet vet requests==2.32.3
+```
+
+**Multi-vet mode** — vet several packages without paying the
+container-startup cost each time:
+
+```
+pipvet setup
+pipvet check requests==2.32.3
+pipvet check flask==3.1.0
+pipvet teardown
+```
+
+Either way, `pipvet` never installs the result for you — that final step
+stays deliberate and manual, same as the paper recommends:
+
+```
+pip install -r requestspylock.toml
+```
+
+What it checks, matching the paper's checklist exactly: the name is real
+(`pip index versions`), a cooldown has passed since publication, the
+install is wheel-only (`--only-binary=:all:`, override with
+`--allow-sdist`), `pip-audit` is clean, and GuardDog finds nothing. Any
+failure refuses to produce a lockfile — it does not warn-and-continue.
+
+`sudo` is required for the underlying `docker` calls unless you pass
+`--rootless` (for rootless Docker or Podman) — see the "Sandboxed vetting
+workflow" section of `whitepaper.md` for why.
+
+**Not yet tested against a real Docker daemon** — written carefully against
+documented `docker run`/`exec` behavior, and the host-side checks (name
+verification, cooldown, argument handling) are verified working, but the
+sandbox-orchestration path itself wants a real run-through with Docker
+permissions before you trust it fully.

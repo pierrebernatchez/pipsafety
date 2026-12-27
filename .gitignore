@@ -15,3 +15,12 @@
 
 # generated documentation
 *.pdf
+
+# pipvet build/run artifacts
+__pycache__/
+*.py[cod]
+*.egg-info/
+dist/
+build/
+*pylock.toml
+
