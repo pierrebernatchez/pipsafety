@@ -185,6 +185,102 @@ None of this is exotic. All of it is available today, with tools already
 installed or a single `pip install` away. The gap, almost always, is habit
 — not tooling.
 
+## Worked example: vetting `requests` end to end
+
+Everything above is abstract until it's a sequence of real commands. Here is
+the full checklist applied to one familiar, genuinely safe package —
+[`requests`](https://pypi.org/project/requests/) — not because it needs this
+scrutiny, but because using a package everyone already recognizes makes it
+easy to see the *mechanics* clearly, so you can apply the same sequence to
+something you don't already trust.
+
+**1. Confirm the name is real before touching it.**
+
+```
+pip index versions requests
+```
+
+This queries PyPI directly and lists real, published versions — confirming
+the package exists and has an actual history, without installing anything.
+Also worth a glance: the project page itself,
+`https://pypi.org/project/requests/`, for maintainer activity and download
+counts — a brand-new or single-release project is a signal to slow down.
+
+**2. Do the first install in a disposable sandbox, not your real machine.**
+
+```
+python3 -m venv /tmp/vet-requests
+source /tmp/vet-requests/bin/activate
+```
+
+(A throwaway container — `docker run --rm -it python:3.12-slim bash` — works
+just as well if you want stronger isolation than a venv provides.)
+
+**3. Install pinned, and binary-only.**
+
+```
+pip install --only-binary=:all: requests==2.32.3
+```
+
+`--only-binary=:all:` means this either installs a wheel or fails outright —
+it never falls back to running a build backend's code.
+
+**4. Audit for known vulnerabilities.**
+
+```
+pip install pip-audit
+pip-audit
+```
+
+Run with no arguments, `pip-audit` checks what's *actually installed* in the
+active environment — avoiding the "resolving a requirements file is
+equivalent to installing it" trap its own documentation warns about.
+
+**5. Scan for malicious behavior, not just known CVEs.**
+
+```
+pip install guarddog
+guarddog pypi scan requests --version 2.32.3
+```
+
+GuardDog inspects the package's actual source for suspicious patterns
+(obfuscation, unexpected network calls, risky install hooks) rather than
+checking it against a database of already-known issues.
+
+**6. Once it passes, lock it with hashes.**
+
+```
+pip lock requests==2.32.3 -o pylock.toml
+```
+
+(or, with the more established `pip-tools`:
+`pip-compile --generate-hashes --output-file=requirements.txt requirements.in`
+where `requirements.in` contains `requests==2.32.3`).
+
+**7. Only now does it touch the real machine — installed from the locked,
+hashed file, not re-resolved from the index.**
+
+```
+pip install -r pylock.toml
+```
+
+or, with the `pip-tools` output: `pip install --require-hashes -r requirements.txt`.
+
+**8. Before ever repeating this for a freshly published version, apply a
+cooldown.**
+
+```
+curl -s https://pypi.org/pypi/requests/json \
+  | python3 -c "import json,sys; d=json.load(sys.stdin); print(d['releases']['2.32.3'][0]['upload_time'])"
+```
+
+Compare that upload timestamp against today's date — if it's only hours or a
+couple of days old, consider waiting before adopting it, per the cooldown
+rationale above.
+
+Eight steps, each mapping directly to one item on the checklist — none of it
+exotic, all of it runnable today.
+
 ## Sources
 
 - [PyPI's Sigstore-powered attestations are now generally available](https://blog.sigstore.dev/pypi-attestations-ga/) — Sigstore Blog
