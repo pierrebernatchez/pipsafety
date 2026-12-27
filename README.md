@@ -33,7 +33,7 @@ tears it down afterward, and writes a lockfile if (and only if) everything
 passes:
 
 ```
-pipvet vet requests==2.32.3
+pipvet vet requests==2.34.2
 ```
 
 A bare name also works and resolves to the latest version pip finds:
@@ -53,7 +53,7 @@ container-startup cost each time:
 
 ```
 pipvet setup
-pipvet check requests==2.32.3
+pipvet check requests==2.34.2
 pipvet check flask==3.1.0
 pipvet teardown
 ```
@@ -71,7 +71,7 @@ stays deliberate and manual. A passing run prints the exact path and
 command, e.g.:
 
 ```
-pip install -r ~/.local/share/pipsafety/requests-2.32.3.pylock.toml
+pip install -r ~/.local/share/pipsafety/requests-2.34.2.pylock.toml
 ```
 
 What it checks, matching the paper's checklist exactly: the name is real

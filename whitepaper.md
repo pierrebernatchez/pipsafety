@@ -252,7 +252,7 @@ python3 -m venv /tmp/vet-requests && source /tmp/vet-requests/bin/activate
 **3. Install pinned, and binary-only.**
 
 ```
-pip install --only-binary=:all: requests==2.32.3
+pip install --only-binary=:all: requests==2.34.2
 ```
 
 `--only-binary=:all:` means this either installs a wheel or fails outright —
@@ -273,7 +273,7 @@ equivalent to installing it" trap its own documentation warns about.
 
 ```
 pip install guarddog
-guarddog pypi scan requests --version 2.32.3
+guarddog pypi scan requests --version 2.34.2
 ```
 
 GuardDog inspects the package's actual source for suspicious patterns
@@ -283,12 +283,12 @@ checking it against a database of already-known issues.
 **6. Once it passes, lock it with hashes.**
 
 ```
-pip lock requests==2.32.3 -o pylock.toml
+pip lock requests==2.34.2 -o pylock.toml
 ```
 
 (or, with the more established `pip-tools`:
 `pip-compile --generate-hashes --output-file=requirements.txt requirements.in`
-where `requirements.in` contains `requests==2.32.3`).
+where `requirements.in` contains `requests==2.34.2`).
 
 **7. Only now does it touch the real machine — installed from the locked,
 hashed file, not re-resolved from the index.**
@@ -304,7 +304,7 @@ cooldown.**
 
 ```
 curl -s https://pypi.org/pypi/requests/json \
-  | python3 -c "import json,sys; d=json.load(sys.stdin); print(d['releases']['2.32.3'][0]['upload_time'])"
+  | python3 -c "import json,sys; d=json.load(sys.stdin); print(d['releases']['2.34.2'][0]['upload_time'])"
 ```
 
 Compare that upload timestamp against today's date — if it's only hours or a
@@ -313,6 +313,16 @@ rationale above.
 
 Eight steps, each mapping directly to one item on the checklist — none of it
 exotic, all of it runnable today.
+
+**A real example of step 4 earning its keep**: an earlier draft of this
+paper used `requests==2.32.3` throughout this worked example. Running the
+actual vetting pipeline against it caught two real, disclosed
+vulnerabilities (`PYSEC-2026-1872`, `PYSEC-2026-2275`) and correctly
+refused to produce a lockfile — which is why the version shown above was
+changed to `2.34.2` instead. This is also the reason no example version is
+a permanent recommendation: `pip-audit` only knows about vulnerabilities
+disclosed *so far*, so re-run step 4 yourself before trusting any fixed
+version number, including this one.
 
 ## Sources
 
