@@ -19,7 +19,19 @@ pandoc whitepaper.md -o whitepaper.pdf --pdf-engine=weasyprint
 
 ## Companion tool
 
-A companion tool, `pipvet`, automates this paper's whole vetting checklist
-into one command. It lives in a separate, private repo — not published
-here, since this repo is meant to be freely readable and the tool isn't
-(yet) ready for that.
+A companion tool, `pipvet`, encapsulates this paper's whole vetting
+checklist into one command — every step it takes maps directly to a step
+in the checklist above. It lives in a separate, private repo, not
+published here, since this repo is meant to be freely readable and the
+tool isn't (yet) ready for that.
+
+If/when it's distributed, it'll be through Pierre's own private package
+index (the same one used for his other personal projects), not public
+PyPI:
+
+```
+pip install --extra-index-url https://pypi-bernatchez-net-zone.b-cdn.net/simple/ pipvet
+```
+
+Not live yet as of this writing — `pipvet` hasn't actually been published
+there.
