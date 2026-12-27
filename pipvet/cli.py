@@ -68,6 +68,11 @@ def _report_and_exit(resolved_pin: str, rc: int) -> None:
         path = common.lockfile_path(name, version)
         print(f"\nReal path on your machine: {path}")
         print(f"Next, deliberately: pip install -r {path}")
+        print(
+            "(the pip you run that with also needs to be >= 26.1 -- a fresh "
+            "venv's bundled pip usually isn't; `pip install --upgrade pip` "
+            "first if you hit 'Invalid requirement: lock-version = ...')"
+        )
     sys.exit(rc)
 
 

@@ -79,6 +79,16 @@ command, e.g.:
 pip install -r ~/.local/share/pipsafety/pylock.requests-2_34_2.toml
 ```
 
+**The pip you run that install command with needs to be >= 26.1, separately
+from whatever pip the sandbox used to create the lockfile.** A pip older
+than that doesn't recognize `pylock.toml` at all and falls back to parsing
+it as a classic `requirements.txt` — the symptom is a confusing
+`Invalid requirement: 'lock-version = "1.0"'` error on the file's first
+line, not anything about requests/dependencies. Fresh venvs often bundle an
+older pip (confirmed: a plain `python3 -m venv` here produced pip 24.0) —
+`pip install --upgrade pip` in whatever environment you're installing into
+if you hit this.
+
 What it checks, matching the paper's checklist exactly: the name is real
 (`pip index versions`), a cooldown has passed since publication, the
 install is wheel-only (`--only-binary=:all:`, override with
